@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Print Shelf — 3D Print Catalog</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --void:#0A0C10;
+    --void-soft:#12151B;
+    --panel:#161A21;
+    --ink:#D7E4E8;
+    --ink-dim:#8FA3AA;
+    --magenta:#FF2D78;
+    --magenta-glow: rgba(255,45,120,0.45);
+    --cyan:#21E6D6;
+    --cyan-glow: rgba(33,230,214,0.4);
+    --amber:#FFB627;
+    --amber-glow: rgba(255,182,39,0.45);
+    --line: rgba(215,228,232,0.10);
+    --line-dark: rgba(10,12,16,0.14);
+  }
+  *{box-sizing:border-box;}
+  html,body{ margin:0; min-height:100vh; }
+  body{
+    background:var(--void);
+    color:var(--ink);
+    font-family:'Inter', sans-serif;
+    position:relative;
+    overflow-x:hidden;
+  }
+
+  /* ---------- Rain overlay ---------- */
+  .rain{
+    position:fixed;
+    inset:0;
+    pointer-events:none;
+    z-index:1;
+    opacity:0.5;
+    mix-blend-mode:screen;
+  }
+  .rain span{
+    position:absolute;
+    top:-20%;
+    width:1px;
+    height:140px;
+    background:linear-gradient(to bottom, transparent, rgba(33,230,214,0.55), transparent);
+    animation:fall linear infinite;
+  }
+  @keyframes fall{
+    to{ transform:translateY(140vh); }
+  }
+  @media (prefers-reduced-motion: reduce){
+    .rain{ display:none; }
+  }
+
+  /* faint scanline / vignette atmosphere */
+  body::before{
+    content:"";
+    position:fixed;
+    inset:0;
+    z-index:2;
+    pointer-events:none;
+    background:
+      radial-gradient(ellipse at 50% -10%, rgba(255,45,120,0.08), transparent 55%),
+      radial-gradient(ellipse at 100% 100%, rgba(33,230,214,0.07), transparent 50%);
+  }
+
+  .page{ position:relative; z-index:3; }
+
+  /* ---------- Top bar ---------- */
+  .topbar{
+    position:sticky;
+    top:0;
+    z-index:50;
+    background:rgba(10,12,16,0.92);
+    backdrop-filter:blur(6px);
+    border-bottom:1px solid var(--line);
+    padding:18px 24px 14px;
+  }
+  .topbar-inner{ max-width:1200px; margin:0 auto; }
+  .brand-row{
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    gap:16px;
+    flex-wrap:wrap;
+    margin-bottom:14px;
+  }
+  .brand{
+    font-family:'Rajdhani', sans-serif;
+    font-weight:700;
+    font-size:24px;
+    letter-spacing:0.04em;
+    text-transform:uppercase;
+    display:flex;
+    align-items:baseline;
+    gap:10px;
+    color:var(--ink);
+    text-shadow:0 0 14px var(--cyan-glow);
+  }
+  .brand .dot{
+    width:9px;height:9px;
+    background:var(--magenta);
+    box-shadow:0 0 10px var(--magenta-glow), 0 0 2px var(--magenta);
+    display:inline-block;
+  }
+  .brand small{
+    font-family:'IBM Plex Mono', monospace;
+    font-weight:400;
+    font-size:11px;
+    color:var(--ink-dim);
+    letter-spacing:0.08em;
+    text-transform:uppercase;
+    text-shadow:none;
+  }
+  .add-btn{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:12px;
+    letter-spacing:0.05em;
+    background:transparent;
+    color:var(--magenta);
+    border:1px solid var(--magenta);
+    padding:9px 16px;
+    cursor:pointer;
+    text-transform:uppercase;
+    transition:background 0.15s, color 0.15s, box-shadow 0.15s;
+  }
+  .add-btn:hover{
+    background:var(--magenta);
+    color:var(--void);
+    box-shadow:0 0 18px var(--magenta-glow);
+  }
+
+  .controls{ display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  .search-wrap{ flex:1 1 220px; position:relative; }
+  .search-wrap input{
+    width:100%;
+    background:var(--panel);
+    border:1px solid var(--line);
+    color:var(--ink);
+    font-family:'IBM Plex Mono', monospace;
+    font-size:13px;
+    padding:9px 12px 9px 30px;
+    outline:none;
+    transition:box-shadow 0.15s, border-color 0.15s;
+  }
+  .search-wrap input:focus{
+    border-color:var(--cyan);
+    box-shadow:0 0 14px var(--cyan-glow);
+  }
+  .search-wrap::before{
+    content:"";
+    position:absolute;
+    left:11px; top:50%;
+    width:8px; height:8px;
+    border:1.5px solid var(--ink-dim);
+    border-radius:50%;
+    transform:translateY(-60%);
+  }
+  .search-wrap::after{
+    content:"";
+    position:absolute;
+    left:18px; top:62%;
+    width:5px; height:1.5px;
+    background:var(--ink-dim);
+    transform:rotate(45deg);
+  }
+  .cat-pills{ display:flex; gap:6px; flex-wrap:wrap; }
+  .pill{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11px;
+    letter-spacing:0.04em;
+    text-transform:uppercase;
+    padding:7px 12px;
+    border:1px solid var(--line);
+    background:transparent;
+    color:var(--ink);
+    cursor:pointer;
+    opacity:0.6;
+    transition:opacity 0.15s, border-color 0.15s, box-shadow 0.15s, color 0.15s;
+  }
+  .pill:hover{ opacity:1; }
+  .pill.active{
+    opacity:1;
+    border-color:var(--cyan);
+    color:var(--cyan);
+    box-shadow:0 0 12px var(--cyan-glow);
+  }
+
+  /* ---------- Grid ---------- */
+  .grid-wrap{ max-width:1200px; margin:0 auto; padding:28px 24px 80px; }
+  .count-row{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11px;
+    color:var(--ink-dim);
+    text-transform:uppercase;
+    letter-spacing:0.06em;
+    margin-bottom:16px;
+  }
+  .grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fill, minmax(230px, 1fr));
+    gap:18px;
+  }
+  .card{
+    background:var(--panel);
+    color:var(--ink);
+    border:1px solid var(--line);
+    overflow:hidden;
+    position:relative;
+    display:flex;
+    flex-direction:column;
+    transition:border-color 0.2s, box-shadow 0.2s;
+  }
+  .card:hover{
+    border-color:var(--cyan);
+    box-shadow:0 0 22px rgba(33,230,214,0.18), 0 0 1px var(--cyan);
+  }
+  .card-clickzone{ cursor:pointer; }
+  .card-clickzone:focus-visible{ outline:2px solid var(--cyan); outline-offset:2px; }
+
+  .card-img{
+    width:100%;
+    aspect-ratio:1/1;
+    background:var(--void-soft);
+    overflow:hidden;
+    position:relative;
+  }
+  .card-img img{ width:100%; height:100%; object-fit:cover; display:block; filter:saturate(1.05) contrast(1.05); }
+  .card-img .ph{
+    width:100%; height:100%;
+    display:flex; align-items:center; justify-content:center;
+    color:var(--ink-dim);
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11px;
+    text-transform:uppercase;
+    letter-spacing:0.05em;
+  }
+  .card-img::after{
+    content:"";
+    position:absolute; inset:0;
+    background:linear-gradient(180deg, transparent 60%, rgba(10,12,16,0.55) 100%);
+    pointer-events:none;
+  }
+  /* signature tag - permit stamp */
+  .tag{
+    position:absolute;
+    top:8px; left:8px;
+    background:rgba(10,12,16,0.85);
+    color:var(--amber);
+    border:1px solid var(--amber);
+    font-family:'IBM Plex Mono', monospace;
+    font-size:9.5px;
+    letter-spacing:0.08em;
+    text-transform:uppercase;
+    padding:4px 9px;
+    box-shadow:0 0 10px rgba(255,182,39,0.25);
+    z-index:2;
+  }
+  .card-body{
+    padding:12px 14px 14px;
+    flex:1;
+    display:flex;
+    flex-direction:column;
+    gap:8px;
+  }
+  .card-name{
+    font-family:'Rajdhani', sans-serif;
+    font-weight:600;
+    font-size:17px;
+    letter-spacing:0.01em;
+    line-height:1.25;
+  }
+  .card-spec{
+    display:flex;
+    gap:10px;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:10.5px;
+    color:var(--ink-dim);
+    border-top:1px dashed var(--line);
+    padding-top:7px;
+  }
+
+  .empty-state{
+    text-align:center;
+    padding:60px 20px;
+    color:var(--ink-dim);
+    font-family:'IBM Plex Mono', monospace;
+    font-size:13px;
+  }
+
+  /* ---------- Modal (detail view) ---------- */
+  .modal-overlay{
+    position:fixed; inset:0;
+    background:rgba(5,6,9,0.78);
+    display:none;
+    align-items:flex-start;
+    justify-content:center;
+    padding:40px 20px;
+    overflow-y:auto;
+    z-index:100;
+    backdrop-filter:blur(3px);
+  }
+  .modal-overlay.open{ display:flex; }
+  .modal{
+    background:var(--panel);
+    color:var(--ink);
+    max-width:760px;
+    width:100%;
+    border:1px solid var(--line);
+    overflow:hidden;
+    position:relative;
+    box-shadow:0 0 60px rgba(33,230,214,0.12);
+  }
+  .modal-close{
+    position:absolute;
+    top:14px; right:14px;
+    width:32px; height:32px;
+    border-radius:50%;
+    background:var(--void);
+    color:var(--ink);
+    border:1px solid var(--line);
+    cursor:pointer;
+    font-size:16px;
+    line-height:1;
+    z-index:5;
+  }
+  .modal-img{ width:100%; max-height:380px; background:var(--void-soft); overflow:hidden; position:relative; }
+  .modal-img img{ width:100%; height:100%; object-fit:cover; display:block; filter:saturate(1.05) contrast(1.05); }
+  .modal-img .ph{
+    height:300px;
+    display:flex; align-items:center; justify-content:center;
+    color:var(--ink-dim);
+    font-family:'IBM Plex Mono', monospace;
+    font-size:12px;
+    text-transform:uppercase;
+  }
+  .modal-body{ padding:26px 28px 30px; }
+  .modal-tag{
+    display:inline-block;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:10.5px;
+    text-transform:uppercase;
+    letter-spacing:0.08em;
+    color:var(--amber);
+    border:1px solid var(--amber);
+    padding:3px 9px;
+    margin-bottom:10px;
+  }
+  .modal-title{
+    font-family:'Rajdhani', sans-serif;
+    font-weight:700;
+    font-size:30px;
+    letter-spacing:0.01em;
+    margin:0 0 16px;
+    text-shadow:0 0 16px var(--cyan-glow);
+  }
+  .spec-grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fit, minmax(130px,1fr));
+    gap:14px;
+    background:var(--void-soft);
+    border:1px solid var(--line);
+    padding:14px 16px;
+    margin-bottom:18px;
+  }
+  .spec-item label{
+    display:block;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:9.5px;
+    text-transform:uppercase;
+    letter-spacing:0.06em;
+    color:var(--ink-dim);
+    margin-bottom:3px;
+  }
+  .spec-item div{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:13px;
+    font-weight:500;
+    color:var(--ink);
+  }
+  .modal-desc{ font-size:14.5px; line-height:1.6; margin-bottom:16px; color:var(--ink); }
+  .modal-notes{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:12.5px;
+    line-height:1.7;
+    background:var(--void);
+    color:var(--ink);
+    border:1px solid var(--line);
+    padding:14px 16px;
+    white-space:pre-wrap;
+    margin-bottom:18px;
+  }
+  .modal-notes label{
+    display:block;
+    font-size:10px;
+    text-transform:uppercase;
+    letter-spacing:0.06em;
+    color:var(--magenta);
+    margin-bottom:6px;
+  }
+
+  /* ---------- Add form modal ---------- */
+  .form-modal .modal-body{ padding:30px 28px; }
+  .form-modal .modal-title{ font-size:23px; margin-bottom:6px; }
+  .form-sub{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11.5px;
+    color:var(--ink-dim);
+    margin-bottom:22px;
+    line-height:1.6;
+  }
+  .field{ margin-bottom:14px; }
+  .field label{
+    display:block;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:10.5px;
+    text-transform:uppercase;
+    letter-spacing:0.05em;
+    color:var(--ink-dim);
+    margin-bottom:5px;
+  }
+  .field input, .field select, .field textarea{
+    width:100%;
+    font-family:'Inter', sans-serif;
+    font-size:14px;
+    padding:9px 11px;
+    border:1px solid var(--line);
+    background:var(--void-soft);
+    color:var(--ink);
+    outline:none;
+    transition:border-color 0.15s, box-shadow 0.15s;
+  }
+  .field input:focus, .field select:focus, .field textarea:focus{
+    border-color:var(--cyan);
+    box-shadow:0 0 12px var(--cyan-glow);
+  }
+  .field textarea{ resize:vertical; min-height:64px; font-family:'IBM Plex Mono', monospace; font-size:12.5px;}
+  .field-row{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .img-row{ display:flex; gap:10px; align-items:flex-end; }
+  .img-row .field{ flex:1; margin-bottom:0; }
+  .img-preview{
+    width:54px; height:54px;
+    background:var(--void-soft);
+    border:1px solid var(--line);
+    flex-shrink:0;
+    overflow:hidden;
+    display:flex; align-items:center; justify-content:center;
+    font-size:9px; color:var(--ink-dim);
+    font-family:'IBM Plex Mono', monospace;
+  }
+  .img-preview img{ width:100%; height:100%; object-fit:cover; }
+  .form-actions{ display:flex; gap:10px; margin-top:22px; flex-wrap:wrap; }
+  .btn-primary{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:12.5px;
+    letter-spacing:0.04em;
+    text-transform:uppercase;
+    background:var(--magenta);
+    color:var(--void);
+    border:none;
+    padding:11px 20px;
+    cursor:pointer;
+    font-weight:600;
+    box-shadow:0 0 16px var(--magenta-glow);
+  }
+  .btn-secondary{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:12.5px;
+    letter-spacing:0.04em;
+    text-transform:uppercase;
+    background:transparent;
+    color:var(--ink);
+    border:1px solid var(--line);
+    padding:11px 20px;
+    cursor:pointer;
+  }
+  .export-box{ display:none; margin-top:18px; }
+  .export-box.open{ display:block; }
+  .export-box textarea{
+    width:100%;
+    height:170px;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11px;
+    background:var(--void);
+    color:var(--ink);
+    border:1px solid var(--line);
+    padding:14px;
+    line-height:1.5;
+  }
+  .export-note{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11px;
+    color:var(--ink-dim);
+    line-height:1.6;
+    margin-top:10px;
+  }
+
+  @media (max-width:600px){
+    .field-row{ grid-template-columns:1fr; }
+    .modal-title{ font-size:23px; }
+  }
+
+  @media (prefers-reduced-motion: reduce){ *{ transition:none !important; } }
+</style>
+</head>
+<body>
+
+<div class="rain" id="rain"></div>
+
+<div class="page">
+
+<div class="topbar">
+  <div class="topbar-inner">
+    <div class="brand-row">
+      <div class="brand"><span class="dot"></span>PRINT SHELF <small>// reference catalog</small></div>
+      <button class="add-btn" id="openAddBtn">+ Add Print</button>
+    </div>
+    <div class="controls">
+      <div class="search-wrap">
+        <input type="text" id="searchInput" placeholder="search by name...">
+      </div>
+      <div class="cat-pills" id="catPills"></div>
+    </div>
+  </div>
+</div>
+
+<div class="grid-wrap">
+  <div class="count-row" id="countRow"></div>
+  <div class="grid" id="grid"></div>
+</div>
+
+</div>
+
+<!-- Detail Modal -->
+<div class="modal-overlay" id="detailOverlay">
+  <div class="modal" id="detailModal"></div>
+</div>
+
+<!-- Add Print Modal -->
+<div class="modal-overlay" id="addOverlay">
+  <div class="modal form-modal">
+    <button class="modal-close" id="closeAddBtn">&times;</button>
+    <div class="modal-body">
+      <div class="modal-title">Add a print</div>
+      <div class="form-sub">Fill this in, then hit "Generate code" — copy the result and paste it into the DATA array near the top of this file's script, then re-upload to GitHub. New prints show up here as soon as the page loads them.</div>
+
+      <div class="field">
+        <label>Name</label>
+        <input type="text" id="f_name" placeholder="e.g. Articulated Dragon">
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label>Category</label>
+          <input type="text" id="f_category" placeholder="e.g. Toys, Brackets, Gifts">
+        </div>
+        <div class="field">
+          <label>Material</label>
+          <input type="text" id="f_material" placeholder="e.g. PLA, PETG">
+        </div>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label>Print time</label>
+          <input type="text" id="f_time" placeholder="e.g. 4h 30m">
+        </div>
+        <div class="field">
+          <label>Layer height / infill</label>
+          <input type="text" id="f_layer" placeholder="e.g. 0.2mm / 15%">
+        </div>
+      </div>
+
+      <div class="field img-row">
+        <div class="field">
+          <label>Image URL</label>
+          <input type="text" id="f_image" placeholder="https://... (or leave blank)">
+        </div>
+        <div class="img-preview" id="imgPreview">none</div>
+      </div>
+
+      <div class="field">
+        <label>Short description</label>
+        <textarea id="f_desc" placeholder="What this is, what it's for..."></textarea>
+      </div>
+
+      <div class="field">
+        <label>Print notes / settings</label>
+        <textarea id="f_notes" placeholder="Supports needed, orientation, special settings, gotchas..."></textarea>
+      </div>
+
+      <div class="form-actions">
+        <button class="btn-primary" id="genCodeBtn">Generate code</button>
+        <button class="btn-secondary" id="cancelAddBtn">Cancel</button>
+      </div>
+
+      <div class="export-box" id="exportBox">
+        <textarea id="exportText" readonly></textarea>
+        <div class="export-note">Copy this, then open the file, find the line that says <strong>// ADD NEW ENTRIES BELOW THIS LINE</strong> inside the DATA array, and paste it right after that line. Save and re-upload to GitHub — the QR code link will show it automatically.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ============================================================
+  // DATA — this is the catalog. Add new prints by pasting
+  // generated entries below the marker line, or edit by hand.
+  // ============================================================
+  const PRINTS = [
+    // ADD NEW ENTRIES BELOW THIS LINE
+    {
+      name: "Cable Clip — Desk Mount",
+      category: "Brackets & Mounts",
+      material: "PETG",
+      time: "0h 35m",
+      layer: "0.2mm / 20%",
+      image: "",
+      desc: "Snap-on cable clip for routing desk cables under the lip of a workbench. Holds up to 3 cables.",
+      notes: "No supports needed. Print 4 at once on the same plate, flat side down. PETG holds up better than PLA near monitor heat."
+    },
+    {
+      name: "Articulated Dragon",
+      category: "Toys & Fidgets",
+      material: "PLA",
+      time: "6h 10m",
+      layer: "0.16mm / 10%",
+      image: "",
+      desc: "Fully articulated fidget dragon, prints in one piece with no assembly required.",
+      notes: "Print in place — needs 0.4mm nozzle clearance between joints, don't go finer than 0.16 layer height or joints fuse. Slow first layer to 20mm/s."
+    },
+    {
+      name: "Filament Spool Holder",
+      category: "Printer Accessories",
+      material: "PLA",
+      time: "3h 45m",
+      layer: "0.2mm / 25%",
+      image: "",
+      desc: "Replacement spool holder arm with bearing seat, fits most 1kg spools.",
+      notes: "Needs a 608 bearing pressed into the central hole. Supports required on the bearing seat overhang only."
+    },
+    {
+      name: "Business Card Stand",
+      category: "Office",
+      material: "PLA",
+      time: "1h 05m",
+      layer: "0.2mm / 15%",
+      image: "",
+      desc: "Slim card holder for the front desk, holds ~20 cards upright.",
+      notes: "Print flat, no supports. Brim recommended — small footprint can warp on cold beds."
+    }
+  ];
+
+  // ============================================================
+  // App logic
+  // ============================================================
+  let activeCategory = "all";
+  let searchTerm = "";
+
+  function uniqueCategories(){
+    const set = new Set(PRINTS.map(p => p.category).filter(Boolean));
+    return Array.from(set).sort();
+  }
+
+  function renderPills(){
+    const cats = uniqueCategories();
+    const wrap = document.getElementById('catPills');
+    wrap.innerHTML = "";
+    const allPill = document.createElement('button');
+    allPill.className = 'pill' + (activeCategory === 'all' ? ' active' : '');
+    allPill.textContent = 'All';
+    allPill.onclick = () => { activeCategory = 'all'; render(); };
+    wrap.appendChild(allPill);
+    cats.forEach(cat => {
+      const p = document.createElement('button');
+      p.className = 'pill' + (activeCategory === cat ? ' active' : '');
+      p.textContent = cat;
+      p.onclick = () => { activeCategory = cat; render(); };
+      wrap.appendChild(p);
+    });
+  }
+
+  function escapeHtml(str){
+    const div = document.createElement('div');
+    div.textContent = str || "";
+    return div.innerHTML;
+  }
+
+  function renderGrid(){
+    const grid = document.getElementById('grid');
+    const countRow = document.getElementById('countRow');
+    let items = PRINTS.filter(p => {
+      const matchesCat = activeCategory === 'all' || p.category === activeCategory;
+      const matchesSearch = !searchTerm || p.name.toLowerCase().includes(searchTerm.toLowerCase());
+      return matchesCat && matchesSearch;
+    });
+
+    countRow.textContent = items.length + (items.length === 1 ? " print" : " prints") + (activeCategory !== 'all' ? " — " + activeCategory : "");
+
+    if(items.length === 0){
+      grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1;">No prints match. Try a different search or category.</div>';
+      return;
+    }
+
+    grid.innerHTML = items.map((p) => {
+      const realIdx = PRINTS.indexOf(p);
+      const imgHtml = p.image
+        ? `<img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" loading="lazy">`
+        : `<div class="ph">No image</div>`;
+      return `
+        <div class="card">
+          <div class="card-clickzone" tabindex="0" data-idx="${realIdx}">
+            <div class="card-img">
+              ${imgHtml}
+              ${p.category ? `<div class="tag">${escapeHtml(p.category)}</div>` : ""}
+            </div>
+            <div class="card-body">
+              <div class="card-name">${escapeHtml(p.name)}</div>
+              <div class="card-spec">
+                ${p.material ? `<span>${escapeHtml(p.material)}</span>` : ""}
+                ${p.time ? `<span>${escapeHtml(p.time)}</span>` : ""}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    grid.querySelectorAll('.card-clickzone').forEach(zone => {
+      const idx = parseInt(zone.dataset.idx, 10);
+      zone.addEventListener('click', () => openDetail(idx));
+      zone.addEventListener('keydown', e => {
+        if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); openDetail(idx); }
+      });
+    });
+  }
+
+  function openDetail(idx){
+    const p = PRINTS[idx];
+    const modal = document.getElementById('detailModal');
+    const imgHtml = p.image
+      ? `<img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}">`
+      : `<div class="ph">No image provided</div>`;
+    modal.innerHTML = `
+      <button class="modal-close" id="detailCloseBtn">&times;</button>
+      <div class="modal-img">${imgHtml}</div>
+      <div class="modal-body">
+        ${p.category ? `<div class="modal-tag">${escapeHtml(p.category)}</div>` : ""}
+        <h2 class="modal-title">${escapeHtml(p.name)}</h2>
+        <div class="spec-grid">
+          ${p.material ? `<div class="spec-item"><label>Material</label><div>${escapeHtml(p.material)}</div></div>` : ""}
+          ${p.time ? `<div class="spec-item"><label>Print time</label><div>${escapeHtml(p.time)}</div></div>` : ""}
+          ${p.layer ? `<div class="spec-item"><label>Layer / Infill</label><div>${escapeHtml(p.layer)}</div></div>` : ""}
+        </div>
+        ${p.desc ? `<div class="modal-desc">${escapeHtml(p.desc)}</div>` : ""}
+        ${p.notes ? `<div class="modal-notes"><label>Print notes</label>${escapeHtml(p.notes)}</div>` : ""}
+      </div>
+    `;
+    document.getElementById('detailOverlay').classList.add('open');
+    document.getElementById('detailCloseBtn').onclick = closeDetail;
+  }
+
+  function closeDetail(){
+    document.getElementById('detailOverlay').classList.remove('open');
+  }
+
+  function render(){
+    renderPills();
+    renderGrid();
+  }
+
+  document.getElementById('searchInput').addEventListener('input', e => {
+    searchTerm = e.target.value;
+    renderGrid();
+  });
+
+  document.getElementById('detailOverlay').addEventListener('click', e => {
+    if(e.target.id === 'detailOverlay') closeDetail();
+  });
+
+  // ---- Add Print form ----
+  const addOverlay = document.getElementById('addOverlay');
+  document.getElementById('openAddBtn').onclick = () => { addOverlay.classList.add('open'); };
+  document.getElementById('closeAddBtn').onclick = closeAdd;
+  document.getElementById('cancelAddBtn').onclick = closeAdd;
+  addOverlay.addEventListener('click', e => { if(e.target.id === 'addOverlay') closeAdd(); });
+
+  function closeAdd(){
+    addOverlay.classList.remove('open');
+    document.getElementById('exportBox').classList.remove('open');
+  }
+
+  document.getElementById('f_image').addEventListener('input', e => {
+    const preview = document.getElementById('imgPreview');
+    const url = e.target.value.trim();
+    if(url){
+      preview.innerHTML = `<img src="${escapeHtml(url)}" onerror="this.parentElement.innerHTML='bad url'">`;
+    } else {
+      preview.innerHTML = 'none';
+    }
+  });
+
+  document.getElementById('genCodeBtn').onclick = () => {
+    const name = document.getElementById('f_name').value.trim();
+    if(!name){
+      alert('Give the print a name first.');
+      return;
+    }
+    const entry = {
+      name: name,
+      category: document.getElementById('f_category').value.trim(),
+      material: document.getElementById('f_material').value.trim(),
+      time: document.getElementById('f_time').value.trim(),
+      layer: document.getElementById('f_layer').value.trim(),
+      image: document.getElementById('f_image').value.trim(),
+      desc: document.getElementById('f_desc').value.trim(),
+      notes: document.getElementById('f_notes').value.trim()
+    };
+    const code = `    {
+      name: ${JSON.stringify(entry.name)},
+      category: ${JSON.stringify(entry.category)},
+      material: ${JSON.stringify(entry.material)},
+      time: ${JSON.stringify(entry.time)},
+      layer: ${JSON.stringify(entry.layer)},
+      image: ${JSON.stringify(entry.image)},
+      desc: ${JSON.stringify(entry.desc)},
+      notes: ${JSON.stringify(entry.notes)}
+    },`;
+    document.getElementById('exportText').value = code;
+    document.getElementById('exportBox').classList.add('open');
+  };
+
+  // ---- Rain generator ----
+  function buildRain(){
+    const rain = document.getElementById('rain');
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if(reduceMotion) return;
+    const count = window.innerWidth < 700 ? 26 : 48;
+    let html = "";
+    for(let i=0;i<count;i++){
+      const left = Math.random()*100;
+      const dur = 1.6 + Math.random()*2.2;
+      const delay = Math.random()*4;
+      const h = 90 + Math.random()*80;
+      html += `<span style="left:${left}%; height:${h}px; animation-duration:${dur}s; animation-delay:${delay}s;"></span>`;
+    }
+    rain.innerHTML = html;
+  }
+  buildRain();
+  window.addEventListener('resize', () => { buildRain(); });
+
+  // initial render
+  render();
+</script>
+
+</body>
+</html>
